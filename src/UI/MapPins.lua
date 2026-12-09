@@ -179,7 +179,7 @@ end
 
 -- Open the world map the way the game does. On WoW Forever a raw WorldMapFrame:Show() doesn't
 -- open it properly (Questie's Forever notes); HandleUserActionOpenSelf is the game's own path.
-local function OpenWorldMap(uiMapID)
+local function OpenWorldMap(uiMapID, x, y)
     if not WorldMapFrame:IsShown() then
         if WorldMapFrame.HandleUserActionOpenSelf then
             WorldMapFrame:HandleUserActionOpenSelf()
@@ -189,6 +189,11 @@ local function OpenWorldMap(uiMapID)
             WorldMapFrame:Show()
         end
     end
+    local map = OpenMapAPI
+    if map and map.major == 1 and map.IsStitched() then
+        local u, v = map.WorldFromMap(uiMapID, x / 100, y / 100)
+        if u and v and map.ShowWorld(u, v) then return end
+    end
     WorldMapFrame:SetMapID(uiMapID)
 end
 
@@ -197,7 +202,7 @@ end
 function Lore:ShowOnMap(story, index)
     local quest = story.quests[index]
     local state = self:GetStoryProgress(story).states[index]
-    local uiMapID, _, _, who, inside, turnIn = ChapterSpot(quest, state)
+    local uiMapID, x, y, who, inside, turnIn = ChapterSpot(quest, state)
     if not uiMapID then
         self:Print("Lore doesn't know where " .. quest.name .. " takes place.")
         return
@@ -217,7 +222,7 @@ function Lore:ShowOnMap(story, index)
             how = "marked"
         end
     end
-    OpenWorldMap(uiMapID)
+    OpenWorldMap(uiMapID, x, y)
 
     local where = ("%s %s%s"):format(turnIn and "turn in to" or "starts with", who or "?",
         inside and (" (inside " .. inside .. ")") or "")

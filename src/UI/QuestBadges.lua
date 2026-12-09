@@ -5,7 +5,7 @@ local UI, Theme = Lore.UI, Lore.Theme
 --   * A small Lore badge on story quests in an NPC's quest list (gossip and quest greetings).
 --   * A tag beside the quest window naming the tale and chapter, on the quest's detail,
 --     progress and reward pages.
---   * The tale and chapter in the tooltip of a story quest's title in the quest log.
+--   * A Lore badge in the map quest details header and the tale in quest log title tooltips.
 -- Blizzard's buttons also drive the gamepad UI, so Lore never replaces their scripts or
 -- icons: it adds its own texture to the button and hooks the tooltip.
 
@@ -251,10 +251,8 @@ local function HideTag()
     if tag then tag:Hide() end
 end
 
--- Quest log tooltip --------------------------------------------------------------
--- Hovering a story quest's title in the quest log adds its tale and chapter to the tooltip.
--- Nothing is drawn on the quest log or the objective tracker: badges there were tried (after
--- the title, then on the quest's round icon) and looked out of place.
+-- Map quest log ------------------------------------------------------------------
+-- OpenMap's side panel also displays Blizzard's quest log.
 -- WoW Forever uses Retail's "Map & Quest Log": its titles come from
 -- QuestScrollFrame.titleFramePool, buttons with .questID and .Text.
 
@@ -300,6 +298,101 @@ local function HookQuestLog()
     end
 end
 
+-- Spoken Quests supplies the neighbouring buttons when installed. Read their
+-- visibility after the selected quest and its toolbar have been updated.
+local function QuestDetailsNeighbour()
+    local voice = VoiceOver
+    local tab = voice and voice.QuestsTab
+    local compendium = tab and tab.mapButton
+    if compendium and compendium:IsShown() then return compendium end
+    local overlay = voice and voice.QuestOverlayUI
+    if overlay then
+        for _, key in ipairs({ "detailsPlayButton", "detailsContributeButton", "detailsReportButton" }) do
+            local button = overlay[key]
+            if button and button:IsShown() then return button end
+        end
+    end
+end
+
+local detailsBadge
+local function DetailsQuestID(details)
+    if not (details and details:IsVisible()) then return end
+    local id = details.questID or (C_QuestLog and C_QuestLog.GetSelectedQuest and C_QuestLog.GetSelectedQuest())
+    if not (issecretvalue and issecretvalue(id)) and type(id) == "number" then return id end
+end
+
+local function PlayStoryHorn(id)
+    if Lore.db.settings.horn and id and Lore:GetChapter(id) then
+        PlaySound(Theme.horn, "Master")
+    end
+end
+
+function UI.MarkQuestDetails()
+    local details = QuestMapFrame and QuestMapFrame.DetailsFrame
+    if not (Lore.db and Lore.faction and details) then return end
+    local story, index
+    if Lore.db.settings.badges then
+        local id = DetailsQuestID(details)
+        if id then story, index = Lore:GetChapter(id) end
+    end
+    if not story then
+        if detailsBadge then
+            HideTooltip(detailsBadge)
+            SetTooltip(detailsBadge, nil)
+            detailsBadge:Hide()
+        end
+        return
+    end
+
+    local header = details.BackFrame or details
+    if not detailsBadge then
+        detailsBadge = CreateFrame("Frame", nil, header)
+        detailsBadge:SetSize(24, 24)
+        detailsBadge:SetFrameLevel(header:GetFrameLevel() + 2)
+        detailsBadge:EnableMouse(true)
+        local icon = Badge(detailsBadge)
+        icon:ClearAllPoints()
+        icon:SetPoint("CENTER")
+        detailsBadge:HookScript("OnHide", HideTooltip)
+    end
+
+    local neighbour = QuestDetailsNeighbour()
+    detailsBadge:ClearAllPoints()
+    if neighbour then
+        detailsBadge:SetPoint("RIGHT", neighbour, "LEFT", -4, 0)
+    else
+        local back = header.BackButton
+        local inset, offset = 11, 4
+        if back then
+            local _, _, _, x, y = back:GetPoint(1)
+            inset = x and x > 0 and x or inset
+            offset = y or offset
+        end
+        detailsBadge:SetPoint("RIGHT", header, "RIGHT", -inset, offset)
+    end
+    SetTooltip(detailsBadge, story, index)
+    detailsBadge:Show()
+end
+
+local hookedDetails
+local function HookQuestDetails()
+    local details = QuestMapFrame and QuestMapFrame.DetailsFrame
+    if hookedDetails or not (details and QuestMapFrame_ShowQuestDetails) then return end
+    local lastQuestID
+    details:HookScript("OnHide", function() lastQuestID = nil end)
+    hooksecurefunc("QuestMapFrame_ShowQuestDetails", function()
+        C_Timer.After(0, function()
+            UI.MarkQuestDetails()
+            if not (Lore.db and Lore.faction) then return end
+            local id = DetailsQuestID(details)
+            if id == lastQuestID then return end
+            lastQuestID = id
+            PlayStoryHorn(id)
+        end)
+    end)
+    hookedDetails = true
+end
+
 -- Events ------------------------------------------------------------------------
 
 local events = CreateFrame("Frame")
@@ -315,6 +408,8 @@ local function Later(fn) C_Timer.After(0, fn) end
 events:SetScript("OnEvent", function(_, event)
     if event == "ADDON_LOADED" or event == "PLAYER_LOGIN" then
         HookQuestLog()
+        HookQuestDetails()
+        Later(UI.MarkQuestDetails)
         return
     end
     if not Lore.faction then return end
@@ -326,9 +421,7 @@ events:SetScript("OnEvent", function(_, event)
     elseif event == "QUEST_DETAIL" then
         UI.UpdateQuestTag()
         -- Only on the offer page: progress and reward pages are quests you already chose.
-        if Lore.db.settings.horn and Lore:GetChapter(GetQuestID and GetQuestID() or 0) then
-            PlaySound(Theme.horn, "Master")
-        end
+        PlayStoryHorn(GetQuestID and GetQuestID())
     elseif event == "QUEST_FINISHED" then
         HideTag()
     elseif event == "QUEST_LOG_UPDATE" then

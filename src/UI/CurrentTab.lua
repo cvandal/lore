@@ -5,6 +5,7 @@ local NUMERAL_W = 30
 local ICON_X = 28
 local NAME_X = 46
 local ZONE_W = 96
+local NO_QUEST_IN_LOG = "No quest in your log"
 
 -- Chapters the player opened by hand. The active chapter is always open.
 local opened = {}
@@ -151,13 +152,15 @@ UI.RegisterTab({
             for _, item in ipairs(current) do
                 local tale = item.story
                 local isSelected = tale.id == selectedStoryID
+                local inLog = item.progress.activeIndex ~= nil
                 local row = L:Row(24, 2)
-                UI.RowIcon(row, Theme.textures.activeQuest, 14, 0)
-                UI.RowText(row, tale.name, { x = 22, width = L.width - 96,
-                    font = isSelected and "title" or "body", size = 14,
+                UI.RowIcon(row, inLog and Theme.textures.activeQuest or Theme.textures.availableQuest, 14, 0)
+                UI.RowText(row, tale.name, { x = 22, width = L.width - 136,
+                    font = isSelected and "title" or "body", size = 14, wrap = false,
                     color = isSelected and "accent" or "ink" })
-                UI.RowText(row, isSelected and "Reading" or "Read tale", { anchor = "RIGHT",
-                    width = 70, justify = "RIGHT", size = 11, color = "faded" })
+                local status = inLog and (isSelected and "Reading" or "Read tale") or NO_QUEST_IN_LOG
+                UI.RowText(row, status, { anchor = "RIGHT",
+                    width = 110, justify = "RIGHT", size = 11, color = inLog and "faded" or "accent" })
                 row:SetScript("OnClick", function()
                     Lore.db.currentStoryID = tale.id
                     UI.frame.scroll:SetVerticalScroll(0)
@@ -176,6 +179,9 @@ UI.RegisterTab({
         L:Text(story.name, { font = "title", size = 20, justify = "CENTER", gap = 2 })
         L:Text(story.zone .. " - " .. Lore:LevelText(story),
             { size = 11, color = "faded", justify = "CENTER", gap = 8 })
+        if not progress.activeIndex then
+            L:Text(NO_QUEST_IN_LOG, { size = 13, color = "accent", justify = "CENTER", gap = 8 })
+        end
         L:Divider()
         UI.ChapterList(L, story, progress, chapter)
 

@@ -25,7 +25,8 @@ brown leather for the Horde, blue on navy for the Alliance.
 - **Current Tales** follows stories with a quest in your log or a completed chapter,
   keeping unfinished tales visible between quests and opening their next chapter. Every
   active tale is named in a switcher at the top; choose one to read its chapters. Lore remembers your selection per character across
-  reloads and logins. Each
+  reloads and logins. **No quest in your log** appears on tales you're between chapters in,
+  both in the switcher and on the tale's page. Each
   chapter is listed in order, with Blizzard's quest text, the objective, who gives it and a
   button to show it on the map. Chapter details and tooltips show the minimum level
   needed to accept each quest. When the next chapter needs a higher level, the turn-in
@@ -50,9 +51,12 @@ Around the game world it also:
   your log, Lore leaves its markers to the game and keeps future chapters off the map.
   You can still pin a chapter explicitly with **Show on the map**. That selection clears
   when you accept or complete the chapter.
+  With [OpenMap](https://github.com/openmap-world/openmap) enabled, Lore pins also appear
+  on its seamless world map, and **Show on the map** pans to the chapter's location.
 - Puts a small Lore badge on story quests in an NPC's quest list, and a tag beside the quest
   window naming the tale and chapter.
-- Adds the tale and chapter to a story quest's tooltip in the quest log.
+- Shows a Lore icon in the map's quest details header for story quests, alongside
+  Spoken's buttons when present. Quest log title tooltips show the tale and chapter.
 - Says in chat when a tale begins, moves on or ends.
 
 ## How story quests are chosen

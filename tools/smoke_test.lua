@@ -97,6 +97,63 @@ ns:PLAYER_LOGIN()
 assert(ns.faction == "Horde" and ns.Theme.accentName == "Red", "a Horde character gets the Horde book")
 print(("stories: %d total, %d for an orc warrior"):format(#ns.stories, #ns.myStories))
 
+-- The selected story quest puts a badge alongside the quest details buttons.
+do
+    local header, compendium = Obj(), Obj()
+    header.GetFrameLevel = function() return 2 end
+    header.BackButton = false
+    local details = { BackFrame = header, questID = 823, IsVisible = function() return true end }
+    local onHide
+    details.HookScript = function(_, script, callback)
+        assert(script == "OnHide")
+        onHide = callback
+    end
+    local played = 0
+    PlaySound = function(id, channel)
+        assert(id == ns.Theme.horn and channel == "Master")
+        played = played + 1
+    end
+    QuestMapFrame = { DetailsFrame = details }
+    QuestMapFrame_ShowQuestDetails = function() end
+    VoiceOver = { QuestsTab = { mapButton = compendium } }
+    local originalCreateFrame = CreateFrame
+    local badgeFrame, anchor
+    CreateFrame = function(kind, name, parent)
+        local frame = originalCreateFrame(kind, name, parent)
+        if parent == header then
+            badgeFrame = frame
+            frame.SetPoint = function(_, _, relative) anchor = relative end
+        end
+        return frame
+    end
+    ns.UI.badgeEvents:GetScript("OnEvent")(nil, "ADDON_LOADED")
+    CreateFrame = originalCreateFrame
+    assert(badgeFrame and badgeFrame:IsShown() and anchor == compendium, "story quest badge goes beside the Compendium")
+    assert(played == 0, "initial badge refresh does not play the horn")
+    HOOKS.QuestMapFrame_ShowQuestDetails()
+    HOOKS.QuestMapFrame_ShowQuestDetails()
+    assert(played == 1, "opening a story quest sounds the horn once across redraws")
+    onHide()
+    HOOKS.QuestMapFrame_ShowQuestDetails()
+    assert(played == 2, "reopening the same quest sounds the horn again")
+    details.questID = 999999
+    HOOKS.QuestMapFrame_ShowQuestDetails()
+    assert(not badgeFrame:IsShown() and played == 2, "ordinary quests clear the badge and stay silent")
+    ns.db.settings.horn = false
+    details.questID = 823
+    compendium:Hide()
+    HOOKS.QuestMapFrame_ShowQuestDetails()
+    assert(badgeFrame:IsShown() and anchor == header, "badge works without visible Spoken buttons")
+    assert(played == 2, "the War horn setting also controls map quest details")
+    ns.db.settings.horn = true
+    ns.db.settings.badges = false
+    ns.UI.MarkQuestDetails()
+    assert(not badgeFrame:IsShown(), "Story badges also controls the details icon")
+    ns.db.settings.badges = true
+    PlaySound = nil
+    QuestMapFrame, QuestMapFrame_ShowQuestDetails, VoiceOver = nil, nil, nil
+end
+
 -- Multiple active tales remain visible, and chapter turn-ins survive addon reloads.
 do
     local savedLog, savedDone, savedEntry = LOG, DONE[775], ns.db.journal.q752
@@ -171,7 +228,16 @@ do
     assert(#current == 2, "Ak'Zeloth and the partially completed Lich are current")
     local progress = ns:GetStoryProgress(lich)
     assert(not progress.activeIndex and progress.nextIndex == 2, "chapter II is next without an active quest")
+    ns.db.currentStoryID = ns.questToStory[823].id
     ns.UI.ShowTab("current")
+    local function CountMissingQuestLabels()
+        local count = 0
+        for _, fs in ipairs(ns.UI.textPool.used) do
+            if fs._text == "No quest in your log" then count = count + 1 end
+        end
+        return count
+    end
+    assert(CountMissingQuestLabels() == 1, "the switcher flags only the tale without a quest in the log")
     local lichRow
     for i, item in ipairs(current) do
         if item.story == lich then lichRow = i end
@@ -182,6 +248,14 @@ do
         if fs._text == "The Prodigal Lich" then chapterVisible = true end
     end
     assert(chapterVisible, "the next chapter is expanded between quests")
+    assert(CountMissingQuestLabels() == 2, "the selected tale also shows the status above its chapters")
+    LOG = {}
+    ns.UI.Refresh()
+    assert(CountMissingQuestLabels() == 1, "the status stays visible with only one current tale")
+    LOG = { lich.quests[2].ids[1] }
+    ns:QUEST_LOG_UPDATE()
+    assert(CountMissingQuestLabels() == 0, "accepting the next chapter clears the status")
+    LOG = { 823 }
     DONE[358] = nil
     ns:QUEST_TURNED_IN(358)
     local slash = SlashCmdList.LORE
@@ -340,6 +414,28 @@ assert(ns:ShowOnMap(tale, 7) == "game" and #PINS == 0, "a chapter in the log get
 assert(ns:ShowOnMap(tale, 8) == "marked" and #PINS == 2, "explicitly requesting a future chapter adds its pin")
 assert(ns:ShowOnMap(tale, #tale.quests) == "marked" and #PINS == 2, "any other chapter gets a pin")
 print("marked map:", WorldMapFrame._map, "pins now", #PINS)
+local chapter = tale.quests[8]
+local panned = false
+OpenMapAPI = {
+    major = 1,
+    IsStitched = function() return true end,
+    WorldFromMap = function(map, x, y)
+        assert(map == chapter.giverMap and x == chapter.giverX / 100 and y == chapter.giverY / 100)
+        return 0.25, 0.75
+    end,
+    ShowWorld = function(u, v)
+        assert(u == 0.25 and v == 0.75)
+        panned = true
+        return true
+    end,
+}
+WorldMapFrame._map = false
+assert(ns:ShowOnMap(tale, 8) == "marked" and #PINS == 2)
+assert(panned and not WorldMapFrame._map, "a stitched map pans to the chapter")
+OpenMapAPI.WorldFromMap = function() return nil end
+ns:ShowOnMap(tale, 8)
+assert(WorldMapFrame._map == chapter.giverMap, "unmapped locations use Blizzard map navigation")
+OpenMapAPI = nil
 -- A manual chapter pin must disappear as the player advances, including when the
 -- completion flag arrives without an intervening refresh while it was in the log.
 local scarlet = ns.storiesById.q381
@@ -591,7 +687,7 @@ DEFAULT_CHAT_FRAME.AddMessage = addMessage
 
 -- Quest log: Retail-style frames. A story title (Margoz, 828), a filler title, an objective
 -- line (carries .questID, but isn't a button), a header, and a quest icon (an ID, no text).
--- Story titles get the tale in their tooltip; nothing is drawn on the quest log.
+-- Story quest titles get the tale tooltip and leave room for the row controls.
 local function Row(kind, fields)
     local r = Obj()
     r.GetObjectType = function() return kind end
@@ -611,8 +707,7 @@ QuestLogQuests_Update = function() end
 ns.UI.badgeEvents._scripts.OnEvent(nil, "ADDON_LOADED", "Blizzard_UIPanels_Game")
 assert(HOOKS.QuestLogQuests_Update, "Lore hooks the quest log's redraw")
 assert(HOOKS.QuestLogQuests_Update() == 1, "one story title in the quest log")
-for _, row in ipairs(logRows) do assert(not ns.UI.BadgeOn(row), "nothing is drawn on the quest log") end
--- Recycled rows: the tooltip follows the quest.
+for _, row in ipairs(logRows) do assert(not ns.UI.BadgeOn(row), "quest log rows stay clear of badges") end
 logRows[1].questID, logRows[2].questID = 999999, 828
 assert(HOOKS.QuestLogQuests_Update() == 1)
 -- The Story badges option turns it off, and back on.

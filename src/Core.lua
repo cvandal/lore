@@ -1,7 +1,7 @@
 local ADDON_NAME, Lore = ...
 _G.Lore = Lore
 
-Lore.version = "0.9.0"
+Lore.version = "0.10.0"
 Lore.storyData = {}  -- [faction] = stories, filled by Data/<Faction>Stories.lua
 
 local defaults = {
@@ -154,20 +154,21 @@ Lore.options = {
     {
         command = "badges",
         label = "Story badges",
-        description = "A small Lore icon on story quests in an NPC's quest list, a tag beside the quest window, and the tale in your quest log's tooltips.",
+        description = "Lore icons in NPC quest lists and the map quest details header, plus tale details in quest tooltips and the quest window.",
         get = function() return settings().badges end,
         set = function(on)
             settings().badges = on
             Lore.UI.MarkGossip()
             Lore.UI.MarkGreeting()
             Lore.UI.MarkQuestLog()
+            Lore.UI.MarkQuestDetails()
             Lore.UI.UpdateQuestTag()
         end,
     },
     {
         command = "horn",
         label = "War horn",
-        description = "Sound your faction's war horn when a story quest opens, so you don't click past it.",
+        description = "Sound your faction's war horn when you open a story quest at a quest giver or in the map's quest log.",
         get = function() return settings().horn end,
         set = function(on) settings().horn = on end,
     },

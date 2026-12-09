@@ -3,7 +3,7 @@
 -- Questie settings check in HandlePin was removed.
 -- HereBeDragons-Pins is a library to show pins/icons on the world map and minimap
 
-local MAJOR, MINOR = "HereBeDragonsLore-Pins-2.0", 16
+local MAJOR, MINOR = "HereBeDragonsLore-Pins-2.0", 17
 assert(LibStub, MAJOR .. " requires LibStub")
 
 local pins, oldversion = LibStub:NewLibrary(MAJOR, MINOR)
@@ -416,7 +416,17 @@ function worldmapProvider:RefreshAllData(fromOnShow)
 end
 
 function worldmapProvider:HandlePin(icon, data)
-    local uiMapID = self:GetMap():GetMapID()
+    local map = self:GetMap()
+    local openMap = OpenMapAPI
+    if openMap and openMap.major == 1 and openMap.version >= 2 and openMap.IsStitched() then
+        local x, y = openMap.CanvasFromWorldPos(data.instanceID, data.x, data.y)
+        if x and y then
+            map:AcquirePin("HereBeDragonsPinsTemplateLore", icon, x, y, data.frameLevelType, openMap.ArtTopLevel())
+        end
+        return
+    end
+
+    local uiMapID = map:GetMapID()
 
     -- check for a valid map
     if not uiMapID then return end
@@ -498,7 +508,8 @@ function worldmapProviderPin:OnLoad()
     self:SetScalingLimits(1, 1.0, 1.2)
 end
 
-function worldmapProviderPin:OnAcquired(icon, x, y, frameLevelType)
+function worldmapProviderPin:OnAcquired(icon, x, y, frameLevelType, artLevel)
+    self.openMapArtLevel = artLevel
     self:UseFrameLevelType(frameLevelType or "PIN_FRAME_LEVEL_AREA_POI")
     self:SetPosition(x, y)
 
@@ -509,7 +520,15 @@ function worldmapProviderPin:OnAcquired(icon, x, y, frameLevelType)
     icon:Show()
 end
 
+function worldmapProviderPin:ApplyFrameLevel()
+    MapCanvasPinMixin.ApplyFrameLevel(self)
+    if self.openMapArtLevel then
+        self:SetFrameLevel(max(self:GetFrameLevel(), self.openMapArtLevel + 1))
+    end
+end
+
 function worldmapProviderPin:OnReleased()
+    self.openMapArtLevel = nil
     if self.icon then
         self.icon:Hide()
         self.icon:SetParent(UIParent)
@@ -532,6 +551,11 @@ end
 
 local function UpdateWorldMap()
     worldmapProvider:RefreshAllData()
+end
+
+local function RefreshOpenMapPins()
+    worldmapProvider.forceUpdate = true
+    UpdateWorldMap()
 end
 
 local last_update = 0
@@ -564,6 +588,11 @@ local function OnEventHandler(frame, event, ...)
     elseif event == "PLAYER_LOGIN" then
         -- recheck cvars after login
         rotateMinimap = GetCVar("rotateMinimap") == "1"
+        local map = OpenMapAPI
+        if map and map.major == 1 and map.version >= 2 then
+            map.RegisterCallback(pins, "OpenMap_StitchedChanged", RefreshOpenMapPins)
+            map.RegisterCallback(pins, "OpenMap_ViewChanged", RefreshOpenMapPins)
+        end
     elseif event == "PLAYER_ENTERING_WORLD" then
         UpdateMinimap()
         UpdateWorldMap()
