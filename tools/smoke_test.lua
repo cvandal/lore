@@ -11,6 +11,7 @@ local function Obj()
         SetSize = function(self, w) self._w = w end,
         GetWidth = function(self) return self._w end,
         SetHeight = function(self, h) self._h = h end,
+        SetPoint = function(self, _, relativeTo) self._relativeTo = relativeTo end,
         Show = function(self)  -- like the game, showing a hidden frame runs its OnShow
             local wasShown = self._shown
             self._shown = true
@@ -525,12 +526,16 @@ SlashCmdList.LORE("debug")  -- the diagnostic must not error
 if not LoreFrame:IsShown() then SlashCmdList.LORE("") end
 ns.UI.SelectTab("browse")
 local clicked
-for _, row in ipairs(ns.UI.rowPool.used) do
-    if row._scripts.OnClick then clicked = row; break end
+for _, label in ipairs(ns.UI.textPool.used) do
+    if label._text == tale.name then
+        clicked = label._relativeTo
+        break
+    end
 end
+assert(clicked and clicked._scripts.OnClick, "the Chronicle lists the tale as a clickable row")
 clicked._scripts.OnClick(clicked)
 local preview = ns.storiesById[ns.UI.preview]
-assert(ns.UI.activeTab == "browse" and preview, "clicking a Chronicle row opens the tale's page")
+assert(ns.UI.activeTab == "browse" and preview == tale, "clicking a Chronicle row opens the tale's page")
 print("preview:", preview.name, Count(), "regions")
 ns.UI.ShowStory(tale)  -- unfinished, with a chapter in the log
 local where
