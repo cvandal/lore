@@ -11,6 +11,9 @@ local function Obj()
         SetSize = function(self, w) self._w = w end,
         GetWidth = function(self) return self._w end,
         SetHeight = function(self, h) self._h = h end,
+        SetParent = function(self, parent) self._parent = parent end,
+        SetFrameLevel = function(self, level) self._frameLevel = level end,
+        GetFrameLevel = function(self) return rawget(self, "_frameLevel") or 1 end,
         SetPoint = function(self, _, relativeTo) self._relativeTo = relativeTo end,
         Show = function(self)  -- like the game, showing a hidden frame runs its OnShow
             local wasShown = self._shown
@@ -243,6 +246,31 @@ do
     for i, item in ipairs(current) do
         if item.story == lich then lichRow = i end
     end
+    local row = ns.UI.rowPool.used[lichRow]
+    local pickup = "Pick up from Magistrate Sevren"
+    local pickupVisible
+    for _, fs in ipairs(ns.UI.textPool.used) do
+        if fs._relativeTo == row and (fs._text or ""):find(pickup, 1, true) then pickupVisible = true end
+    end
+    assert(pickupVisible, "the switcher names the next quest giver before the tale is selected")
+    local switcherMap
+    for _, button in ipairs(ns.UI.buttonPool.used) do
+        if button._text == "Map pickup" and button._relativeTo == row then switcherMap = button end
+    end
+    local showOnMap, mappedIndex = ns.ShowOnMap
+    ns.ShowOnMap = function(_, story, index)
+        assert(story == lich, "the switcher map button targets its own tale")
+        mappedIndex = index
+        return "marked"
+    end
+    assert(switcherMap, "a tale with a known pickup has its own map button")
+    assert(switcherMap._parent == row and switcherMap:GetFrameLevel() > row:GetFrameLevel(),
+        "the map button receives clicks above the tale row")
+    switcherMap:GetScript("OnClick")()
+    ns.ShowOnMap = showOnMap
+    assert(mappedIndex == 2, "the switcher map button targets the next chapter")
+    assert(not ns.UI.frame:IsShown(), "the map button clears the book out of the way")
+    ns.UI.frame:Show()
     ns.UI.rowPool.used[lichRow]:GetScript("OnClick")()
     local chapterVisible = false
     for _, fs in ipairs(ns.UI.textPool.used) do
@@ -253,6 +281,21 @@ do
     LOG = {}
     ns.UI.Refresh()
     assert(CountMissingQuestLabels() == 1, "the status stays visible with only one current tale")
+    pickupVisible = false
+    for _, fs in ipairs(ns.UI.textPool.used) do
+        if (fs._text or ""):find(pickup, 1, true) then pickupVisible = true end
+    end
+    assert(pickupVisible, "the next chapter names the pickup location even without a switcher")
+    local mapButton = ns.UI.buttonPool.used[1]
+    assert(mapButton._text == "Show pickup on map", "the next chapter has a pickup map button")
+    local showOnMap, mappedIndex = ns.ShowOnMap
+    ns.ShowOnMap = function(_, story, index)
+        assert(story == lich, "the map button targets the selected tale")
+        mappedIndex = index
+    end
+    mapButton:GetScript("OnClick")()
+    ns.ShowOnMap = showOnMap
+    assert(mappedIndex == 2, "the map button targets the next chapter")
     LOG = { lich.quests[2].ids[1] }
     ns:QUEST_LOG_UPDATE()
     assert(CountMissingQuestLabels() == 0, "accepting the next chapter clears the status")
@@ -437,6 +480,37 @@ OpenMapAPI.WorldFromMap = function() return nil end
 ns:ShowOnMap(tale, 8)
 assert(WorldMapFrame._map == chapter.giverMap, "unmapped locations use Blizzard map navigation")
 OpenMapAPI = nil
+local swarm, swarmChapter = ns:GetChapter(1148)
+local swarmQuest = swarm.quests[swarmChapter]
+local pickupMap = swarmQuest.giverMap
+WorldMapFrame._map = false
+assert(ns:ShowOnMap(swarm, swarmChapter) == nil and not WorldMapFrame._map,
+    "a level-locked quest does not open the pickup map")
+local savedUnitLevel = UnitLevel
+UnitLevel = function() return swarmQuest.pickupPrerequisite.requiredLevel end
+assert(ns:QuestPickupBlocker(swarmQuest):find("Moktar Krin", 1, true),
+    "the item-started quest names the enabling quest giver")
+assert(ns:ShowOnMap(swarm, swarmChapter) == "marked" and WorldMapFrame._map == 1441
+    and PINS[1].info.title == "The Swarm Grows"
+    and PINS[1].x == swarmQuest.pickupPrerequisite.giverX / 100,
+    "the pickup map points to Moktar Krin until The Swarm Grows is active or complete")
+ns.marked = nil
+WorldMapFrame._map = false
+local savedLog = LOG
+LOG = { 806, 1147 }
+assert(not ns:QuestPickupBlocker(swarmQuest), "accepting The Swarm Grows unlocks the pickup")
+LOG = savedLog
+DONE[1147] = true
+swarmQuest.giverMap = nil
+assert(ns:ShowOnMap(swarm, swarmChapter) == nil and not WorldMapFrame._map,
+    "a chapter with an unknown pickup does not send the player to its turn-in")
+swarmQuest.giverMap = pickupMap
+assert(ns:ShowOnMap(swarm, swarmChapter) == "marked", "an item-started chapter can pin its pickup")
+assert(WorldMapFrame._map == 1441 and PINS[1].x == swarm.quests[swarmChapter].giverX / 100
+    and PINS[1].info.action:find("Rustmaul Dig Site", 1, true),
+    "Parts of the Swarm pins its drop site in Thousand Needles")
+DONE[1147] = nil
+UnitLevel = savedUnitLevel
 -- A manual chapter pin must disappear as the player advances, including when the
 -- completion flag arrives without an intervening refresh while it was in the log.
 local scarlet = ns.storiesById.q381

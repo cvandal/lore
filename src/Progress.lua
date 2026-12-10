@@ -234,6 +234,26 @@ function Lore:IsQuestLevelLocked(quest)
     return quest.requiredLevel and self:PlayerLevel() < quest.requiredLevel or false
 end
 
+-- A chapter can be next in the book before the game will offer it.
+function Lore:QuestPickupBlocker(quest)
+    if self:IsQuestLevelLocked(quest) then
+        return self:QuestLevelRequirement(quest)
+    end
+    local prerequisite = quest.pickupPrerequisite
+    if prerequisite and not IsChapterDone(prerequisite) and not IsChapterInLog(prerequisite, GetQuestLogIDs()) then
+        if self:IsQuestLevelLocked(prerequisite) then
+            return self:QuestLevelRequirement(prerequisite) .. " for " .. prerequisite.name
+        end
+        return prerequisite.pickup, prerequisite
+    end
+    for _, questID in ipairs(quest.after or {}) do
+        if not self:IsQuestDone(questID) then
+            local tale, index = self:GetChapter(questID)
+            if tale then return "Finish " .. tale.quests[index].name .. " first" end
+        end
+    end
+end
+
 -- "levels 17-18", plus when the first chapter can be picked up earlier than that.
 function Lore:LevelText(story)
     local text = ("levels %d-%d"):format(story.minLevel, story.maxLevel)

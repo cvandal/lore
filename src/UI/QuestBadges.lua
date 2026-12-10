@@ -495,6 +495,20 @@ function UI.DebugBadges()
     end)
     Out(("Quest log%s: %d quests, hooked: %s"):format(QuestScrollFrame and "" or " (not found)", #rows, tostring(hookedLog)))
     for _, line in ipairs(rows) do Out(line) end
+    Out("Tales between quests at level " .. Lore:PlayerLevel())
+    for _, item in ipairs(Lore:GetCurrentStories()) do
+        local progress = item.progress
+        if not progress.activeIndex then
+            local quest = item.story.quests[progress.nextIndex]
+            local pickup = Lore:QuestPickupBlocker(quest) or quest.pickup or quest.giver or "pickup unknown"
+            Out(("  %s — [%s] %s — %s"):format(item.story.name, table.concat(quest.ids, ", "), quest.name, pickup))
+            local chapters = {}
+            for i, chapter in ipairs(item.story.quests) do
+                chapters[#chapters + 1] = table.concat(chapter.ids, "/") .. " " .. progress.states[i]
+            end
+            Out("    Chapter flags: " .. table.concat(chapters, ", "))
+        end
+    end
     UI.MarkQuestLog()
     Lore:Print("Report saved. Type /reload to write it to disk.")
 end

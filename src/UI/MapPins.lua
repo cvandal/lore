@@ -94,7 +94,7 @@ local function ChapterSpot(quest, state)
     if quest.giverMap then
         return quest.giverMap, quest.giverX, quest.giverY, quest.giver, quest.giverInside, false
     end
-    if quest.enderMap then
+    if state == "done" and quest.enderMap then
         return quest.enderMap, quest.enderX, quest.enderY, quest.ender, quest.enderInside, true
     end
 end
@@ -103,7 +103,7 @@ local function AddPin(story, quest, state, opts)
     local uiMapID, x, y, who, inside, turnIn = ChapterSpot(quest, state)
     if not uiMapID then return end
 
-    local action = (turnIn and "Turn in to " or "Starts with ") .. (who or "?")
+    local action = not turnIn and quest.pickup or (turnIn and "Turn in to " or "Starts with ") .. (who or "?")
     if inside then
         action = action .. " (inside " .. inside .. ")"
     end
@@ -126,13 +126,21 @@ local function AddPin(story, quest, state, opts)
         miniPin.marker:SetTexture(marker)
         HBDPins:AddMinimapIconMap(PIN_REF, miniPin, uiMapID, x / 100, y / 100, false, true)
     end
+    return true
 end
 
 local pinned = {}  -- ["storyID:index"] = true for each chapter with a Lore pin
 
 local function PinChapter(story, index, state, opts)
-    AddPin(story, story.quests[index], state, opts)
-    pinned[story.id .. ":" .. index] = true
+    local quest = story.quests[index]
+    if state ~= "active" and state ~= "done" then
+        local blocker, prerequisite = Lore:QuestPickupBlocker(quest)
+        if blocker and not prerequisite then return end
+        quest = prerequisite or quest
+    end
+    if AddPin(story, quest, state, opts) then
+        pinned[story.id .. ":" .. index] = true
+    end
 end
 
 -- The game marks quests in the log. Do not advertise later chapters while one is active.
@@ -202,9 +210,21 @@ end
 function Lore:ShowOnMap(story, index)
     local quest = story.quests[index]
     local state = self:GetStoryProgress(story).states[index]
+    if state ~= "active" and state ~= "done" then
+        local blocker, prerequisite = self:QuestPickupBlocker(quest)
+        if blocker and not prerequisite then
+            self:Print(quest.name .. ". " .. blocker .. ".")
+            return
+        end
+        quest = prerequisite or quest
+    end
     local uiMapID, x, y, who, inside, turnIn = ChapterSpot(quest, state)
     if not uiMapID then
-        self:Print("Lore doesn't know where " .. quest.name .. " takes place.")
+        if state == "next" or state == "upcoming" then
+            self:Print("Lore doesn't know where to pick up " .. quest.name .. ".")
+        else
+            self:Print("Lore doesn't know where " .. quest.name .. " takes place.")
+        end
         return
     end
 
@@ -224,7 +244,7 @@ function Lore:ShowOnMap(story, index)
     end
     OpenWorldMap(uiMapID, x, y)
 
-    local where = ("%s %s%s"):format(turnIn and "turn in to" or "starts with", who or "?",
+    local where = not turnIn and quest.pickup or ("%s %s%s"):format(turnIn and "turn in to" or "starts with", who or "?",
         inside and (" (inside " .. inside .. ")") or "")
     if how == "game" then
         self:Print(("%s is in your quest log, so the game marks it: %s."):format(quest.name, where))

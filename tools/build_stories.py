@@ -636,6 +636,11 @@ class Assembler:
         pf = self.text.get(qid) or {}
         giver = self.person(q, "2")
         ender = self.person(q, "3")
+        if qid == "1148":
+            # The Cracked Silithid Carapace starts this chapter. Pin a Silithid Searcher
+            # spawn in the Rustmaul Dig Site, where the item drops.
+            giver = self.place("npc", 4130)
+            giver.pop("name", None)
         sort = q.get("17") or 0
         zone = (giver.get("inside") or self.zone_name(giver.get("area"))
                 or self.zone_name(sort if sort > 0 else None) or "")
@@ -648,6 +653,17 @@ class Assembler:
             "summary": pf.get("D") or "",
             "objective": pf.get("O") or " ".join(lua_list(q.get("8"))),
         }
+        if qid == "1148":
+            entry["pickup"] = "At the Rustmaul Dig Site, loot and use a Cracked Silithid Carapace"
+            # QuestieDB Forever 1.1.12 uses availableStartingWith=1147. Its Classic
+            # Era export instead lists 1146 as the completed prerequisite.
+            prerequisite = self.quest_entry("1147")
+            entry["pickupPrerequisite"] = {
+                key: prerequisite[key] for key in (
+                    "ids", "name", "requiredLevel", "giver", "giverMap", "giverX", "giverY",
+                )
+            }
+            entry["pickupPrerequisite"]["pickup"] = "Accept The Swarm Grows from Moktar Krin"
         for prefix, spot in (("giver", giver), ("ender", ender)):
             entry[prefix] = spot.get("name")
             entry[prefix + "Map"] = spot.get("map")
@@ -855,7 +871,8 @@ def write_lua(stories, path, faction_name):
         f"Lore.storyData.{faction_name} = {{",
     ]
     story_keys = ["id", "name", "zone", "minLevel", "maxLevel", "availableLevel", "importance", "kind", "races", "classes"]
-    quest_keys = ["ids", "name", "level", "requiredLevel", "zone", "giver", "giverMap", "giverX", "giverY", "giverInside",
+    quest_keys = ["ids", "name", "level", "requiredLevel", "zone", "pickup", "pickupPrerequisite",
+                  "giver", "giverMap", "giverX", "giverY", "giverInside",
                   "ender", "enderMap", "enderX", "enderY", "enderInside", "after", "objective", "summary", "variants"]
     for s in stories:
         lines.append("    {")

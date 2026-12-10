@@ -140,6 +140,8 @@ function UI.InitPools(content)
         return CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
     end, function(button)
         button:SetScript("OnClick", nil)
+        button:SetParent(content)
+        button:SetFrameLevel(content:GetFrameLevel() + 1)
     end)
 end
 
@@ -188,13 +190,26 @@ function Layout:Row(height, gap)
     return row
 end
 
-function Layout:Button(text, width, indent, onClick)
+local function PageButton(text, width, onClick)
     local button = UI.buttonPool:Acquire()
     button:SetText(text)
     button:SetSize(width, 22)
-    button:SetPoint("TOPLEFT", UI.content, "TOPLEFT", indent or 0, -self.y)
     button:SetScript("OnClick", onClick)
+    return button
+end
+
+function Layout:Button(text, width, indent, onClick)
+    local button = PageButton(text, width, onClick)
+    button:SetPoint("TOPLEFT", UI.content, "TOPLEFT", indent or 0, -self.y)
     self.y = self.y + 22 + 6
+    return button
+end
+
+function UI.RowButton(row, text, width, y, onClick)
+    local button = PageButton(text, width, onClick)
+    button:SetParent(row)
+    button:SetFrameLevel(row:GetFrameLevel() + 1)
+    button:SetPoint("RIGHT", row, "RIGHT", 0, y)
     return button
 end
 
@@ -210,7 +225,7 @@ function Layout:Check(label, description, checked, onChange)
     return check
 end
 
--- o: same as Layout:Text plus x, width (defaults to the rest of the row), anchor
+-- o: same as Layout:Text plus x, y, width (defaults to the rest of the row), anchor
 function UI.RowText(row, text, o)
     local fs = UI.textPool:Acquire()
     UI.StyleText(fs, o)
@@ -218,7 +233,7 @@ function UI.RowText(row, text, o)
     fs:SetWidth(o.width or (row:GetWidth() - x))
     fs:SetText(text)
     local anchor = o.anchor or "LEFT"
-    fs:SetPoint(anchor, row, anchor, x, 0)
+    fs:SetPoint(anchor, row, anchor, x, o.y or 0)
     return fs
 end
 
