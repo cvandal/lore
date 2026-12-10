@@ -3,7 +3,11 @@ name: Publish to CurseForge
 on:
   push:
     branches: [main]
-    paths: [src/Lore.toc]
+    paths:
+      - 'src/**'
+      - tools/smoke_test.lua
+      - tools/package.sh
+      - .github/workflows/curseforge.yml
 
 permissions:
   contents: read
@@ -42,15 +46,12 @@ jobs:
           fi
 
       - name: Install Lua
-        if: steps.version.outputs.publish == 'true'
         run: sudo apt-get update && sudo apt-get install -y lua5.1
 
       - name: Test and package
-        if: steps.version.outputs.publish == 'true'
         run: sh tools/package.sh
 
       - name: Save release ZIP
-        if: steps.version.outputs.publish == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Lore-${{ steps.version.outputs.number }}

@@ -52,9 +52,10 @@ version is specified by name using the
 [CurseForge Upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-api).
 Keep the API token in GitHub secrets, never in source control.
 
-The workflow runs when a push to `main` changes `src/Lore.toc`, but only packages and
-publishes if `## Version` differs from its value before that push. Other TOC edits skip
-publication. An initial push without a previous revision also skips publication.
+Pushes to `main` that change addon source, the smoke test, the package script, or the
+workflow run the smoke test and save a ZIP artifact. The workflow uploads to CurseForge
+only if `## Version` differs from its value before that push. An initial push without a
+previous revision skips publication.
 To retry a failed upload, rerun the failed workflow in Actions. Check CurseForge first
 if a request failed after sending the ZIP, since a rerun can create a duplicate file.
 Uploads still follow CurseForge's approval process. This workflow does not create
